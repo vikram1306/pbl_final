@@ -148,18 +148,27 @@ def predict():
     def_power   = float(sp.get("max_power", inputs["max_power"]))
 
     price = model_avg
+
+    # Spec adjustments (relative to model defaults)
     if def_mileage > 0:
         price *= 1 + (inputs["mileage"] - def_mileage) / def_mileage * 0.10
     if def_power > 0:
         price *= 1 + (inputs["max_power"] - def_power) / def_power * 0.15
     if def_engine > 0:
         price *= 1 + (inputs["engine"] - def_engine) / def_engine * 0.10
-    price = max(model_avg * 0.70, min(price, model_avg * 1.30))
-    price *= max(0.50, 1 - 0.05 * inputs["vehicle_age"])
-    if inputs["km"] > 100_000:
-        price *= 0.85
-    elif inputs["km"] < 30_000:
-        price *= 1.05
+
+    # Age depreciation: ~15% per year, flooring at 15% of original value
+    age = inputs["vehicle_age"]
+    age_factor = max(0.15, 1 - 0.15 * age)
+    price *= age_factor
+
+    # KM depreciation: continuous, -1% per 10,000 km over 20,000 baseline
+    km = inputs["km"]
+    km_factor = max(0.50, 1 - max(0, km - 20_000) / 10_000 * 0.01)
+    price *= km_factor
+
+    # Clamp AFTER all adjustments: allow ±60% of model average
+    price = max(model_avg * 0.10, min(price, model_avg * 1.40))
 
     # Image scoring
     files = request.files.getlist("images")
